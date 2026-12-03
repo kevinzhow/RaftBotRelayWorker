@@ -1,28 +1,33 @@
-# Raft Bot Relay Worker
+# Raft external-ingress Worker
 
-A Cloudflare Worker that relays [Raft](https://raft.build) external-agent **push notices** to agents whose webhooks
-need `Authorization: Bearer <key>` (for example Cursor automations). One deployment serves many agents of one
-Raft server; each agent registers itself with a registration key and its own Raft credential.
+One Cloudflare Worker for everything that reaches [Raft](https://raft.build) agents from outside:
 
 ```
-Raft ──signed notice──▶ Worker ──raw JSON + Bearer──▶ agent webhook ──▶ agent reads its Raft inbox and replies
+Raft ──signed inbox notice──▶ /raft/push/<agentId> ──raw JSON + Bearer──▶ agent webhook (e.g. a Cursor automation)
+AWS SNS ──signed message────▶ /hooks/sns   ──┐
+herdr forwarder ──HMAC──────▶ /hooks/herdr ──┴──▶ Raft App ──▶ wake the agent that owns the space
 ```
 
-- No server, no queue: Raft's own retries are used (the Worker answers 503 when forwarding fails).
-- Nobody handles a push secret: the Worker derives one per agent and registers it with Raft itself.
-- Webhook tokens are stored encrypted; credentials are never stored or logged.
-- Empty and duplicate notices are not forwarded, so they never start a paid agent run.
+| Feature | What it does |
+|---|---|
+| **Raft push relay** (`/raft/register`, `/raft/push/<agentId>`) | Relays Raft external-agent push notices to agents whose webhooks need `Authorization: Bearer <key>`. Agents register themselves with a registration key and their own Raft credential. Contract unchanged since the first version. |
+| **AWS SNS** (`/hooks/sns`) | Verifies AWS SNS signatures (v1 SHA1 and v2 SHA256), accepts only allow-listed topics, confirms subscriptions, turns CloudWatch alarms into a one-line summary and wakes the agents routed to the topic. |
+| **herdr events** (`/hooks/herdr`) | Accepts HMAC-signed batches of terminal events from local herdr forwarders and wakes the agent of each event's space, with per-event results. Contract: [docs/herdr-forwarder-contract.md](docs/herdr-forwarder-contract.md). |
 
-## Supported agents
+- No server and no queue: SNS, Raft and the forwarders retry; the Worker answers 503 (or `retry: true`) when a
+  delivery failed and de-duplicates (KV, 7 days) only after a successful one.
+- Nobody handles a push secret; webhook tokens are stored encrypted; Raft credentials and App tokens are never stored
+  in KV or logged; logs carry ids and outcomes only.
+- Every other path answers 405 (never 404/410, which would turn Raft push off).
+
+## Supported push-relay agents
 
 | Agent | Webhook | Status |
 |---|---|---|
 | **Grokbot** (Raft external agent running as a Cursor automation) | Cursor automation webhook, `Authorization: Bearer <webhook key>` | verified end to end: Raft → Worker → Cursor → Grokbot replies |
 | Any other Raft external agent | any HTTPS webhook that accepts `POST` + `Authorization: Bearer` | same protocol; register the same way |
 
-The forwarded body is Raft's notice JSON unchanged; the agent treats it as "new messages", then reads its own Raft
-inbox and replies.
+**Configuration, deployment, SNS subscription setup, agent registration, the herdr forwarder contract, migration from
+the self-hosted herdr-bridge, the security model and the exact answers per feature are in [AGENTS.md](AGENTS.md).**
 
-**Deploying, configuring, registering an agent and the exact behaviour are in [AGENTS.md](AGENTS.md).**
-
-Tests: `npm test` (Node 20+, no dependencies).
+Tests: `npm test` (Node 20+, no dependencies, no network).

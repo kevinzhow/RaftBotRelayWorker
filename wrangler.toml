@@ -1,16 +1,34 @@
-# Copy, fill in the placeholders, then `wrangler deploy`. Secrets are NOT set here (see AGENTS.md).
+# Copy, fill in the placeholders, then `wrangler deploy`. Secrets are NOT set here (see AGENTS.md, "Configuration").
+# The name stays "raft-bot-relay" so an existing deployment keeps its URL, KV data and agent registrations.
 name = "raft-bot-relay"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
 # account_id = "<your Cloudflare account id>"   # or set CLOUDFLARE_ACCOUNT_ID
 
-# Per-agent config (encrypted) and notice de-duplication.
+# Relay agent configs (encrypted), relay notice dedup, SNS MessageId dedup, herdr event dedup.
 # Create with: wrangler kv namespace create RELAY   -> paste the id below
 [[kv_namespaces]]
 binding = "RELAY"
 id = "<kv namespace id>"
 
 [vars]
-RAFT_SERVER = "https://api.raft.build"          # Raft API base used to verify agents and register push
-RAFT_SERVER_ID = "<your Raft server id>"        # only agents of this Raft server may register
+RAFT_SERVER = "https://api.raft.build"          # Raft API base: agent identity, push registration, Raft App OAuth + agent events
+RAFT_SERVER_ID = "<your Raft server id>"        # relay: only agents of this server may register; wake: fallback server id
+RAFT_SERVER_SLUG = "<your Raft server slug>"    # wake: serverSlug of the Raft App access request
+# PUBLIC_BASE_URL = "https://<your public origin>"   # optional: push URLs use this origin instead of the request's
+
+# Agents that SNS and herdr events may wake (same shape as herdr-bridge spaces.json). Names/ids are placeholders.
+SPACES = '''
+{"spaces": {
+  "ops":  {"agent_name": "<OpsAgent>"},
+  "dev":  {"agent_id": "<agent id>", "agent_name": "<DevAgent>"}
+}}
+'''
+
+# SNS topic allow-list and routing: TopicArn -> spaces to wake (label is used in summaries and logs).
+SNS_ROUTES = '''
+{
+  "arn:aws:sns:<region>:<account id>:<topic name>": {"targets": ["ops"], "label": "<topic name>"}
+}
+'''
