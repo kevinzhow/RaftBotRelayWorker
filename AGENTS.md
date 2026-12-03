@@ -323,11 +323,15 @@ machine. The Worker takes over all three; the machine keeps only a forwarder.
    leave: it deletes the agent's Raft push webhook, which now points at the Worker. Then remove the `raft_push`
    section from the bridge.
 3. **SNS.** Subscribe the Worker's `/hooks/sns` (above), run the alarm test, then unsubscribe any old endpoint
-   (`aws sns unsubscribe --subscription-arn …`) and remove the bridge's `sns` section. During the overlap both
-   endpoints wake the agents (the bridge's and the Worker's dedup are separate).
+   (`aws sns unsubscribe --subscription-arn …`) and remove the bridge's `sns` section. During the overlap an alarm
+   still wakes each agent only once, as long as both sides use the same Raft App: Raft itself drops a second event
+   with the same `externalEventId` (`sns:<MessageId>:<space>` on both sides; verified in a real migration).
 4. **herdr events.** Install the forwarder ([forwarder/](forwarder/README.md)) on each machine with the forwarder
    key file (0600), point it at `https://<worker origin>/hooks/herdr`, check `wrangler tail` for `herdr_woken`, then
-   stop the bridge's own delivery. Run only one of the two at a time to avoid double wakes.
+   stop the bridge's own delivery. Running both for a while is safe for the same reason as SNS (same Raft App, same
+   `external_event_id` scheme, Raft drops the duplicate), so the switch needs no downtime: start the forwarder on a
+   separate relay socket, watch a few real events arrive once, stop the bridge, then move the forwarder to the usual
+   socket path. Close the machine's public ingress (e.g. Tailscale Funnel) afterwards.
 5. Delete the Raft App credentials file from the machine once nothing there uses it; they now live only in
    Cloudflare secrets.
 
@@ -335,6 +339,9 @@ Rollback: re-enable the bridge sections/service; for the relay, re-run the regis
 
 ## Operating notes
 
+- Cloudflare's bot protection answers 403 (error code 1010) to requests that carry a default library User-Agent
+  such as `Python-urllib/3.x`. The forwarder sends `herdr-bridge-forwarder/1`; any other client you write must set its
+  own User-Agent.
 - Rotating the registration key: put a new hash; registered agents are unaffected.
 - Rotating `MASTER_KEY` invalidates every push secret and every stored webhook token: all agents must register again
   (until then their pushes answer 401 `unknown_agent`).
