@@ -30,4 +30,11 @@ herdr forwarder ──HMAC──────▶ /hooks/herdr ──┴──▶ 
 **Configuration, deployment, SNS subscription setup, agent registration, the herdr forwarder contract, migration from
 the self-hosted herdr-bridge, the security model and the exact answers per feature are in [AGENTS.md](AGENTS.md).**
 
-Tests: `npm test` (Node 20+, no dependencies, no network).
+## herdr forwarder
+
+[forwarder/](forwarder/README.md) is the local half of `/hooks/herdr`: a small stdlib-only Python daemon for each
+machine that runs herdr terminals. It watches `hc events`, forwards the transitions of terminals labelled
+`herdr.space=<name>` plus proactive relay notes, and signs every batch with the shared forwarder key. It holds no Raft
+credential.
+
+Tests: `npm test` (Node 20+, no dependencies, no network); forwarder: `cd forwarder && python3 -m pytest -q tests`.

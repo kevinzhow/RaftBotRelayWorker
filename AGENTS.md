@@ -294,6 +294,17 @@ Per event: `delivered` (Raft accepted), `duplicate` (delivered in the last 7 day
 `unknown_space`, `failed` with `retry: true` (Raft 5xx/429/network, dedup store unreadable) or `retry: false`
 (invalid event — field missing or over its cap —, other Raft 4xx).
 
+### The forwarder (`forwarder/`)
+
+The client side lives in [forwarder/](forwarder/README.md): a stdlib-only Python 3.11+ daemon that follows
+`hc events --json`, forwards transitions of terminals labelled `herdr.space=<name>` (debounced, noise filtered) and
+relay notes from a local mode-0600 Unix socket (`herdr_notify.py`, `herdr_relay.py`) to `/hooks/herdr`.
+`python3 forwarder/worker_forwarder.py init-key <path>` creates the key file whose content goes into
+`HERDR_FORWARDER_KEY`; `print-key-hash` compares keys without showing them. Its spaces file is
+`forwarder/spaces.json` (local only, ignored by git; start from `forwarder/spaces.example.json`) and must list the
+same spaces as `SPACES`. Tests: `cd forwarder && python3 -m pytest -q tests` (offline). Change the contract only
+together with both sides and their tests.
+
 ---
 
 ## Migration from the self-hosted herdr-bridge
@@ -314,9 +325,9 @@ machine. The Worker takes over all three; the machine keeps only a forwarder.
 3. **SNS.** Subscribe the Worker's `/hooks/sns` (above), run the alarm test, then unsubscribe any old endpoint
    (`aws sns unsubscribe --subscription-arn …`) and remove the bridge's `sns` section. During the overlap both
    endpoints wake the agents (the bridge's and the Worker's dedup are separate).
-4. **herdr events.** Install the forwarder on each machine with the forwarder key file (0600), point it at
-   `https://<worker origin>/hooks/herdr`, check `wrangler tail` for `herdr_woken`, then stop the bridge's own
-   delivery. Run only one of the two at a time to avoid double wakes.
+4. **herdr events.** Install the forwarder ([forwarder/](forwarder/README.md)) on each machine with the forwarder
+   key file (0600), point it at `https://<worker origin>/hooks/herdr`, check `wrangler tail` for `herdr_woken`, then
+   stop the bridge's own delivery. Run only one of the two at a time to avoid double wakes.
 5. Delete the Raft App credentials file from the machine once nothing there uses it; they now live only in
    Cloudflare secrets.
 

@@ -4,3 +4,9 @@ node_modules/
 *.secret
 *.key
 wrangler.local.toml
+
+# herdr forwarder: local config and keys
+forwarder/spaces.json
+forwarder/*.key
+__pycache__/
+.pytest_cache/

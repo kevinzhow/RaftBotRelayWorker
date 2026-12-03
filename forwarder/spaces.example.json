@@ -1,0 +1,6 @@
+{
+  "spaces": {
+    "example": {"agent_name": "ExampleAgent"},
+    "build": "BuildAgent"
+  }
+}
